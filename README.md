@@ -23,9 +23,15 @@ second chat event, allowing charge trackers to count each save once.
 
 ## Installation
 
-Plugin Hub submission is pending review. Until approved and available in the Hub,
-use the development launcher below. Copying the JAR into a normal RuneLite
-installation does not install the plugin.
+1. Open RuneLite normally, including through the Jagex Launcher.
+2. Open the plugin settings and select **Plugin Hub**.
+3. Search for **Lucky Penny Unfiltered** and click **Install**.
+4. Enable the plugin and set OSRS **Game** chat to **Filtered**.
+
+The [Plugin Hub submission](https://github.com/runelite/plugin-hub/pull/16341)
+has been merged. If the plugin is not listed yet, restart RuneLite and check again
+after the Hub finishes publishing it. The development launcher is not needed for
+normal use once the plugin is installed from the Hub.
 
 ## Development
 
