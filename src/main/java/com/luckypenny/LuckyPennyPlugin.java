@@ -1,0 +1,105 @@
+package com.luckypenny;
+
+import java.util.Arrays;
+import java.util.Locale;
+import java.util.regex.Pattern;
+import javax.inject.Inject;
+import net.runelite.api.ChatLineBuffer;
+import net.runelite.api.ChatMessageType;
+import net.runelite.api.Client;
+import net.runelite.api.MessageNode;
+import net.runelite.api.events.ChatMessage;
+import net.runelite.client.callback.ClientThread;
+import net.runelite.client.eventbus.Subscribe;
+import net.runelite.client.plugins.Plugin;
+import net.runelite.client.plugins.PluginDescriptor;
+import net.runelite.client.util.Text;
+
+@PluginDescriptor(
+    name = "Lucky Penny Unfiltered",
+    description = "Show lucky penny charge-saving messages while keeping game chat filtered",
+    tags = {"ghommal", "lucky", "penny", "charges", "chat", "filtered"}
+)
+public class LuckyPennyPlugin extends Plugin
+{
+    private static final Pattern SAVE_MESSAGE = Pattern.compile("^ghommal's luck saves a charge on your .+\\.$");
+
+    @Inject
+    private Client client;
+
+    @Inject
+    private ClientThread clientThread;
+
+    private boolean active;
+    private int generation;
+
+    @Override
+    protected void startUp()
+    {
+        active = true;
+        generation++;
+    }
+
+    @Override
+    protected void shutDown()
+    {
+        active = false;
+        generation++;
+    }
+
+    static boolean isPennySave(String message)
+    {
+        if (message == null)
+        {
+            return false;
+        }
+        String plain = Text.removeTags(message).toLowerCase(Locale.ROOT);
+        return SAVE_MESSAGE.matcher(plain).matches();
+    }
+
+    @Subscribe
+    public void onChatMessage(ChatMessage event)
+    {
+        // Normal game messages are already visible. Restricting this to SPAM also
+        // prevents recursion and prevents players from spoofing a notification.
+        if (!active || event.getType() != ChatMessageType.SPAM || !isPennySave(event.getMessage()))
+        {
+            return;
+        }
+
+        MessageNode original = event.getMessageNode();
+        if (original == null)
+        {
+            return;
+        }
+        int id = original.getId();
+        String message = event.getMessage();
+        String name = event.getName() == null ? "" : event.getName();
+        String sender = event.getSender();
+        int timestamp = event.getTimestamp();
+        int scheduledGeneration = generation;
+
+        // Wait until the current message event has finished for every subscriber.
+        clientThread.invokeLater(() ->
+        {
+            if (!active || generation != scheduledGeneration)
+            {
+                return;
+            }
+            ChatLineBuffer buffer = client.getChatLineMap().get(ChatMessageType.SPAM.getType());
+            // Nodes may be cleared or reused before this callback runs.
+            if (buffer == null || original.getId() != id
+                || !message.equals(original.getValue())
+                || Arrays.stream(buffer.getLines()).noneMatch(node -> node == original))
+            {
+                return;
+            }
+            // Other plugins already received the original event; do not count the
+            // same save again in the installed Lucky Penny tracker.
+            MessageNode replacement = client.addChatMessage(ChatMessageType.GAMEMESSAGE, name, message, sender, false);
+            replacement.setTimestamp(timestamp);
+            buffer.removeMessageNode(original);
+            client.refreshChat();
+        });
+    }
+}
