@@ -1,5 +1,6 @@
 package com.luckypenny;
 
+import com.google.inject.Provides;
 import java.util.Arrays;
 import java.util.Locale;
 import java.util.regex.Pattern;
@@ -10,15 +11,16 @@ import net.runelite.api.Client;
 import net.runelite.api.MessageNode;
 import net.runelite.api.events.ChatMessage;
 import net.runelite.client.callback.ClientThread;
+import net.runelite.client.config.ConfigManager;
 import net.runelite.client.eventbus.Subscribe;
 import net.runelite.client.plugins.Plugin;
 import net.runelite.client.plugins.PluginDescriptor;
 import net.runelite.client.util.Text;
 
 @PluginDescriptor(
-    name = "Lucky Penny Unfiltered",
-    description = "Show lucky penny charge-saving messages while keeping game chat filtered",
-    tags = {"ghommal", "lucky", "penny", "charges", "chat", "filtered"}
+    name = "Game Chat Filter Exceptions",
+    description = "Show lucky penny saves and optional Slayer bracelet procs while keeping game chat filtered",
+    tags = {"ghommal", "lucky", "penny", "charges", "chat", "filtered", "slaughter", "expeditious", "bracelet"}
 )
 public class LuckyPennyPlugin extends Plugin
 {
@@ -30,8 +32,17 @@ public class LuckyPennyPlugin extends Plugin
     @Inject
     private ClientThread clientThread;
 
+    @Inject
+    private LuckyPennyConfig config;
+
     private boolean active;
     private int generation;
+
+    @Provides
+    LuckyPennyConfig provideConfig(ConfigManager configManager)
+    {
+        return configManager.getConfig(LuckyPennyConfig.class);
+    }
 
     @Override
     protected void startUp()
@@ -57,12 +68,24 @@ public class LuckyPennyPlugin extends Plugin
         return SAVE_MESSAGE.matcher(plain).matches();
     }
 
+    boolean shouldUnfilter(String message)
+    {
+        if (message == null)
+        {
+            return false;
+        }
+        String plain = Text.removeTags(message).toLowerCase(Locale.ROOT);
+        return (config.showLuckyPenny() && isPennySave(message))
+            || (config.showSlaughter() && plain.startsWith("your bracelet of slaughter prevents your slayer "))
+            || (config.showExpeditious() && plain.startsWith("your expeditious bracelet helps you progress your "));
+    }
+
     @Subscribe
     public void onChatMessage(ChatMessage event)
     {
         // Normal game messages are already visible. Restricting this to SPAM also
         // prevents recursion and prevents players from spoofing a notification.
-        if (!active || event.getType() != ChatMessageType.SPAM || !isPennySave(event.getMessage()))
+        if (!active || event.getType() != ChatMessageType.SPAM || !shouldUnfilter(event.getMessage()))
         {
             return;
         }
@@ -82,7 +105,7 @@ public class LuckyPennyPlugin extends Plugin
         // Wait until the current message event has finished for every subscriber.
         clientThread.invokeLater(() ->
         {
-            if (!active || generation != scheduledGeneration)
+            if (!active || generation != scheduledGeneration || !shouldUnfilter(message))
             {
                 return;
             }
@@ -95,7 +118,7 @@ public class LuckyPennyPlugin extends Plugin
                 return;
             }
             // Other plugins already received the original event; do not count the
-            // same save again in the installed Lucky Penny tracker.
+            // same save or bracelet proc again in a tracker.
             MessageNode replacement = client.addChatMessage(ChatMessageType.GAMEMESSAGE, name, message, sender, false);
             replacement.setTimestamp(timestamp);
             buffer.removeMessageNode(original);

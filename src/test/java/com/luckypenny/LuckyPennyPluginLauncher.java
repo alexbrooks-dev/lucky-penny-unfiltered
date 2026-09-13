@@ -13,7 +13,7 @@ public class LuckyPennyPluginLauncher
         // Development-only title; never included in the distributed plugin JAR.
         Method properties = RuneLiteProperties.class.getDeclaredMethod("getProperties");
         properties.setAccessible(true);
-        ((Properties) properties.invoke(null)).setProperty("runelite.title", "Lucky Penny TEST");
+        ((Properties) properties.invoke(null)).setProperty("runelite.title", "Game Chat Filter Exceptions TEST");
         ExternalPluginManager.loadBuiltin(LuckyPennyPlugin.class);
         RuneLite.main(args);
     }

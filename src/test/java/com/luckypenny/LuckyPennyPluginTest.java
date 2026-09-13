@@ -25,6 +25,7 @@ public class LuckyPennyPluginTest
     private MessageNode original;
     private MessageNode replacement;
     private LuckyPennyPlugin plugin;
+    private LuckyPennyConfig config;
 
     @Before
     public void setUp() throws Exception
@@ -35,6 +36,8 @@ public class LuckyPennyPluginTest
         original = mock(MessageNode.class);
         replacement = mock(MessageNode.class);
         plugin = new LuckyPennyPlugin();
+        config = mock(LuckyPennyConfig.class, CALLS_REAL_METHODS);
+        inject("config", config);
         inject("client", client);
         inject("clientThread", thread);
         when(original.getId()).thenReturn(42);
@@ -125,6 +128,89 @@ public class LuckyPennyPluginTest
         when(buffer.getLines()).thenReturn(new MessageNode[0]);
         pending().run();
         verify(client, never()).addChatMessage(any(), anyString(), anyString(), any(), anyBoolean());
+    }
+
+    @Test
+    public void togglesAreIndependent()
+    {
+        String slaughter = "<col=ff0000>Your bracelet of slaughter prevents your slayer count decreasing.</col>";
+        String expeditious = "Your expeditious bracelet helps you progress your slayer task faster.";
+        assertTrue(plugin.shouldUnfilter(MESSAGE));
+        assertFalse(plugin.shouldUnfilter(slaughter));
+        assertFalse(plugin.shouldUnfilter(expeditious));
+
+        when(config.showLuckyPenny()).thenReturn(false);
+        when(config.showSlaughter()).thenReturn(true);
+        assertFalse(plugin.shouldUnfilter(MESSAGE));
+        assertTrue(plugin.shouldUnfilter(slaughter));
+        assertFalse(plugin.shouldUnfilter(expeditious));
+
+        when(config.showSlaughter()).thenReturn(false);
+        when(config.showExpeditious()).thenReturn(true);
+        assertFalse(plugin.shouldUnfilter(slaughter));
+        assertTrue(plugin.shouldUnfilter(expeditious));
+    }
+
+    @Test
+    public void ignoresBraceletBreaksChecksAndUnrelatedText()
+    {
+        when(config.showSlaughter()).thenReturn(true);
+        when(config.showExpeditious()).thenReturn(true);
+        assertFalse(plugin.shouldUnfilter(null));
+        assertFalse(plugin.shouldUnfilter("Your bracelet of slaughter has shattered."));
+        assertFalse(plugin.shouldUnfilter("Your expeditious bracelet has shattered."));
+        assertFalse(plugin.shouldUnfilter("Your bracelet of slaughter has 20 charges left."));
+        assertFalse(plugin.shouldUnfilter("Your expeditious bracelet has 20 charges left."));
+        assertFalse(plugin.shouldUnfilter("Someone says: Your expeditious bracelet helps you progress your slayer task faster."));
+    }
+
+    @Test
+    public void preservesBothBraceletProcsWithoutRepostingEvents()
+    {
+        when(config.showSlaughter()).thenReturn(true);
+        when(config.showExpeditious()).thenReturn(true);
+        String[] messages = {
+            "<col=ff0000>Your bracelet of slaughter prevents your slayer count decreasing. It has 29 charges left.</col>",
+            "Your expeditious bracelet helps you progress your slayer task faster. It has 1 charge left."
+        };
+        for (String message : messages)
+        {
+            clearInvocations(thread, client, replacement, buffer);
+            when(original.getValue()).thenReturn(message);
+            plugin.onChatMessage(new ChatMessage(original, ChatMessageType.SPAM, "", message, null, 1234));
+            pending().run();
+            verify(client).addChatMessage(ChatMessageType.GAMEMESSAGE, "", message, null, false);
+            verify(replacement).setTimestamp(1234);
+            verify(buffer).removeMessageNode(original);
+            verify(client).refreshChat();
+        }
+    }
+
+    @Test
+    public void braceletOptionsNeverPromotePlayerOrNormalChat()
+    {
+        when(config.showExpeditious()).thenReturn(true);
+        when(config.showSlaughter()).thenReturn(true);
+        for (ChatMessageType type : ChatMessageType.values())
+        {
+            if (type != ChatMessageType.SPAM)
+            {
+                plugin.onChatMessage(new ChatMessage(original, type, "",
+                    "Your expeditious bracelet helps you progress your slayer task faster.", null, 1234));
+                plugin.onChatMessage(new ChatMessage(original, type, "",
+                    "Your bracelet of slaughter prevents your slayer count decreasing.", null, 1234));
+            }
+        }
+        verifyNoInteractions(thread, client);
+    }
+
+    @Test
+    public void cancelsPendingMessageWhenOptionTurnedOff()
+    {
+        plugin.onChatMessage(event(ChatMessageType.SPAM));
+        when(config.showLuckyPenny()).thenReturn(false);
+        pending().run();
+        verifyNoInteractions(client);
     }
 
     @Test
