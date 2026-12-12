@@ -23,4 +23,4 @@ messages already appear in filtered chat and need no extra setting.
 - Only new messages received while the plugin is enabled are shown.
 - **Game → Off** and other plugins that hide messages still apply.
 
-[Development and testing](https://github.com/jeopardy-brooks/lucky-penny-unfiltered/blob/main/DEVELOPMENT.md)
+[Development and testing](https://github.com/alexbrooks-dev/lucky-penny-unfiltered/blob/main/DEVELOPMENT.md)
